@@ -1,0 +1,1922 @@
+\documentclass[11pt,a4paper]{article}
+
+% ============================================================
+% Packages
+% ============================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{cite}
+\usepackage{enumitem}
+\usepackage{color}
+\usepackage{url}
+
+\geometry{margin=2.5cm}
+
+% ============================================================
+% Commands
+% ============================================================
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Om}{\Omega}
+\newcommand{\del}{\partial}
+\newcommand{\Div}{\operatorname{div}}
+\newcommand{\Grad}{\operatorname{grad}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\eps}{\boldsymbol{\varepsilon}}
+\newcommand{\sig}{\boldsymbol{\sigma}}
+\newcommand{\uu}{\mathbf{u}}
+\newcommand{\qq}{\mathbf{q}}
+\newcommand{\nn}{\mathbf{n}}
+\newcommand{\II}{\mathbf{I}}
+\newcommand{\CC}{\mathbb{C}}
+\newcommand{\KK}{\mathbb{K}}
+\newcommand{\MM}{\mathcal{M}}
+\newcommand{\PP}{\mathcal{P}}
+\newcommand{\VV}{\mathcal{V}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\ph}{\varphi}
+\newcommand{\pw}{p_w}
+\newcommand{\pn}{p_n}
+\newcommand{\Sw}{S_w}
+\newcommand{\Sn}{S_n}
+\newcommand{\kw}{k_{rw}}
+\newcommand{\kn}{k_{rn}}
+\newcommand{\lamw}{\lambda_w}
+\newcommand{\lamn}{\lambda_n}
+
+% ============================================================
+% Title
+% ============================================================
+
+\title{
+	A fully coupled MPFA--VEM scheme for two-phase poromechanics
+	on general polyhedral meshes:
+	stability and macroelement stabilization
+}
+
+\author{
+	Denis Anuprienko\\
+	\small [Affiliation]\\
+	\small [Email]
+}
+
+\date{}
+
+\begin{document}
+	
+	\maketitle
+	
+	% ============================================================
+	% Abstract
+	% ============================================================
+	
+	\begin{abstract}
+		
+		A fully coupled numerical scheme for the simulation of two-phase
+		immiscible flow in deformable porous media is presented.
+		The proposed discretization combines a cell-centred finite volume
+		method (FVM) for the fluid flow equations with the virtual element
+		method (VEM) for the mechanical equilibrium equations.
+		The multipoint flux approximation (MPFA-O) is employed to
+		approximate phase fluxes on general polyhedral meshes, while
+		the mechanical problem is discretized using conforming virtual
+		elements of different polynomial orders.
+		
+		The resulting nonlinear system is solved using a monolithic
+		Newton method. Particular attention is paid to the numerical
+		stability of the coupled discretization in nearly undrained
+		conditions, where incompatible approximation spaces may produce
+		spurious pressure oscillations. Two approaches to addressing
+		this issue are investigated: increasing the polynomial order of
+		the VEM displacement approximation and introducing a macroelement
+		stabilization of the fluid mass balance equations.
+		
+		The stability properties of the discrete flow--mechanics coupling
+		are investigated using the spectrum of the associated discrete
+		coupling operator. The accuracy, robustness, and computational
+		cost of the two approaches are compared on several classes of
+		unstructured meshes. Special attention is paid to local mass
+		conservation and the possible influence of macroelement
+		stabilization on the computed distribution of pressure and
+		saturation.
+		
+		[The final abstract should be completed after obtaining numerical
+		results, including the principal quantitative findings.]
+		
+	\end{abstract}
+	
+	\noindent
+	\textbf{Keywords:}
+	Two-phase flow; poromechanics; finite volume method;
+	multipoint flux approximation; virtual element method;
+	macroelement stabilization; polyhedral meshes.
+	
+	% ============================================================
+	% 1. Introduction
+	% ============================================================
+	
+	\section{Introduction}
+	
+	The interaction between fluid flow and mechanical deformation
+	in porous media is an important aspect of many subsurface
+	engineering applications. Examples include hydrocarbon recovery,
+	geological carbon dioxide sequestration, underground gas storage,
+	geothermal energy production, and the assessment of underground
+	structures subjected to changes in pore pressure
+	\cite{Biot1941,Coussy2004,Rutqvist2012}.
+	
+	In many practical applications, the pore space is occupied by
+	several immiscible fluid phases. The displacement of one phase
+	by another affects the distribution of pore pressure, saturation,
+	and fluid mobility. At the same time, variations in fluid pressure
+	and saturation influence the effective stress in the solid
+	skeleton, resulting in deformation and changes in porosity.
+	Consequently, a physically consistent numerical model must
+	account for the interaction between the mass conservation
+	equations of individual fluid phases and the mechanical
+	equilibrium equations of the porous medium.
+	
+	The numerical solution of coupled flow and geomechanics problems
+	remains challenging, particularly when complex geological
+	geometries and heterogeneous material properties are considered.
+	The computational meshes used in geological applications are
+	often unstructured and may contain cells of different shapes,
+	including tetrahedra, prisms, general polyhedra, and strongly
+	distorted elements. Therefore, discretization methods applicable
+	to general polygonal and polyhedral meshes are of considerable
+	interest.
+	
+	The finite volume method (FVM) is widely used for the simulation
+	of fluid flow in porous media due to its local conservation
+	properties. In particular, multipoint flux approximation (MPFA)
+	methods allow the treatment of anisotropic permeability tensors
+	on non-orthogonal meshes, overcoming the geometrical restrictions
+	associated with the conventional two-point flux approximation
+	\cite{Aavatsmark1998,AgelasMasson2008}.
+	
+	For the mechanical problem, several approaches based on finite
+	volume, mimetic finite differences, and generalized finite
+	elements have been developed. The virtual element method (VEM)
+	is particularly attractive for problems on general polygonal
+	and polyhedral meshes because it does not require explicit
+	construction of local basis functions
+	\cite{Brezzi2013VEM,Gain2014VEM}.
+	
+	Coupled discretizations combining cell-centred finite volumes
+	and VEM have been considered previously. In particular,
+	Coulet et al.~\cite{Coulet2020} introduced a fully coupled
+	FVM--VEM formulation for poroelasticity. Subsequent developments
+	included the treatment of partially saturated media and
+	multipoint flux approximation on general polyhedral meshes
+	\cite{Anuprienko2026}.
+	
+	Despite these developments, the stability of the resulting
+	coupled discretizations deserves further investigation.
+	When cellwise constant pressure approximations are coupled
+	with low-order displacement approximations, spurious pressure
+	oscillations may appear in nearly undrained or nearly
+	incompressible regimes. Such instabilities are associated
+	with the compatibility of the discrete pressure and displacement
+	spaces and may significantly deteriorate the conditioning
+	of the resulting algebraic systems.
+	
+	This issue has been investigated in the context of mixed
+	finite element--finite volume methods. Camargo et al.~
+	\cite{Camargo2021} proposed a macroelement stabilization
+	technique in which artificial fluxes are introduced into
+	the mass balance equations to suppress spurious pressure
+	modes. A related approach was considered by Borio et al.~
+	\cite{Borio2021} in a hybrid mimetic finite-difference and
+	virtual element formulation.
+	
+	The present work extends the FVM--VEM framework to genuine
+	two-phase immiscible flow and investigates two alternative
+	approaches to improving its numerical stability. The first
+	approach employs higher-order virtual elements for the
+	mechanical approximation. The second introduces a macroelement
+	stabilization of the cell-centred flow equations.
+	
+	The main objectives of this work are:
+	
+	\begin{enumerate}[label=(\roman*)]
+		
+		\item To formulate a fully coupled discretization of
+		two-phase immiscible flow and elastic deformation on
+		general polyhedral meshes.
+		
+		\item To investigate the stability properties of the
+		coupling between cell-centred finite volume unknowns and
+		virtual element displacement approximations of different
+		polynomial orders.
+		
+		\item To investigate the applicability of macroelement
+		stabilization to the proposed MPFA--VEM discretization.
+		
+		\item To compare higher-order VEM and macroelement
+		stabilization in terms of accuracy, stability, local
+		mass conservation, and computational cost.
+		
+		\item To demonstrate the applicability of the proposed
+		approaches to representative two-phase poromechanics
+		problems.
+		
+	\end{enumerate}
+	
+	The paper is organized as follows. Section~1 describes the
+	mathematical model of two-phase poromechanics. Section~2
+	presents the fully coupled numerical discretization, including
+	the finite volume formulation of the flow equations and the
+	virtual element approximation of the mechanical problem.
+	Section~3 discusses the stability of the coupled scheme and
+	introduces macroelement stabilization. Section~4 presents
+	numerical experiments comparing the proposed approaches.
+	Finally, Section~5 summarizes the results and provides
+	concluding remarks.
+	
+	% ============================================================
+	% 2. Mathematical model
+	% ============================================================
+	
+	\section{Mathematical model of two-phase poromechanics}
+	
+	Consider a bounded domain $\Omega\subset\R^3$ occupied by
+	a deformable porous medium. The pore space is filled with
+	two immiscible fluid phases, denoted by $w$ (wetting phase)
+	and $n$ (non-wetting phase).
+	
+	The primary unknowns are the wetting-phase pressure $p_w$,
+	the wetting-phase saturation $S_w$, and the solid displacement
+	vector $\uu$.
+	
+	The saturation constraint reads
+	
+	\begin{equation}
+		S_w+S_n=1.
+		\label{eq:saturation_constraint}
+	\end{equation}
+	
+	The non-wetting phase pressure is related to the wetting
+	phase pressure through the capillary pressure function:
+	
+	\begin{equation}
+		p_n-p_w=p_c(S_w).
+		\label{eq:capillary_pressure}
+	\end{equation}
+	
+	The governing equations consist of two fluid mass conservation
+	equations and the mechanical equilibrium equation.
+	
+	% ------------------------------------------------------------
+	% 2.1 Phase mass conservation
+	% ------------------------------------------------------------
+	
+	\subsection{Mass conservation equations}
+	
+	The mass conservation equation for phase $\alpha\in\{w,n\}$
+	is written as
+	
+	\begin{equation}
+		\frac{\partial}{\partial t}
+		\left(
+		\phi S_\alpha\rho_\alpha
+		\right)
+		+
+		\nabla\cdot
+		\left(
+		\rho_\alpha\qq_\alpha
+		\right)
+		=
+		\rho_\alpha Q_\alpha,
+		\label{eq:mass_conservation}
+	\end{equation}
+	
+	where $\phi$ denotes porosity, $\rho_\alpha$ is the density
+	of phase $\alpha$, $\qq_\alpha$ is its Darcy velocity, and
+	$Q_\alpha$ is the volumetric source or sink term.
+	
+	The Darcy velocity is given by
+	
+	\begin{equation}
+		\qq_\alpha
+		=
+		-\frac{k_{r\alpha}(S_w)}{\mu_\alpha}
+		\KK
+		\left(
+		\nabla p_\alpha-\rho_\alpha\mathbf{g}
+		\right),
+		\label{eq:darcy}
+	\end{equation}
+	
+	where $\KK$ is the intrinsic permeability tensor,
+	$\mu_\alpha$ is the dynamic viscosity,
+	$k_{r\alpha}$ is the relative permeability,
+	and $\mathbf{g}$ is the gravitational acceleration vector.
+	
+	Introducing the phase mobility
+	
+	\begin{equation}
+		\lambda_\alpha(S_w)
+		=
+		\frac{k_{r\alpha}(S_w)}{\mu_\alpha},
+		\label{eq:mobility}
+	\end{equation}
+	
+	the Darcy equation can be written as
+	
+	\begin{equation}
+		\qq_\alpha
+		=
+		-\lambda_\alpha(S_w)
+		\KK
+		\left(
+		\nabla p_\alpha-\rho_\alpha\mathbf{g}
+		\right).
+		\label{eq:darcy_mobility}
+	\end{equation}
+	
+	In the following, the fluid densities may depend on pressure.
+	For slightly compressible fluids, a common constitutive
+	relationship is
+	
+	\begin{equation}
+		\rho_\alpha(p_\alpha)
+		=
+		\rho_{\alpha,0}
+		\exp\left(
+		c_\alpha(p_\alpha-p_{\alpha,0})
+		\right),
+		\label{eq:density}
+	\end{equation}
+	
+	where $c_\alpha$ is the fluid compressibility.
+	
+	The incompressible-fluid approximation can be recovered
+	by setting $c_\alpha=0$.
+	
+	% ------------------------------------------------------------
+	% 2.2 Constitutive relationships
+	% ------------------------------------------------------------
+	
+	\subsection{Constitutive relationships}
+	
+	The system of mass conservation equations is supplemented
+	by constitutive relationships describing capillary pressure
+	and relative permeability.
+	
+	For illustration, the van Genuchten--Mualem model
+	\cite{VanGenuchten1980,Mualem1976} can be employed.
+	
+	Let $S_{wr}$ and $S_{nr}$ denote the residual saturations.
+	The effective wetting-phase saturation is defined as
+	
+	\begin{equation}
+		S_e
+		=
+		\frac{S_w-S_{wr}}
+		{1-S_{wr}-S_{nr}}.
+		\label{eq:effective_saturation}
+	\end{equation}
+	
+	The capillary pressure relationship is
+	
+	\begin{equation}
+		p_c(S_w)
+		=
+		\frac{1}{\alpha_{vg}}
+		\left(
+		S_e^{-1/m}-1
+		\right)^{1/n},
+		\qquad
+		m=1-\frac{1}{n},
+		\label{eq:vg_capillary}
+	\end{equation}
+	
+	where $\alpha_{vg}$ and $n$ are material parameters.
+	
+	The relative permeability functions are given by
+	
+	\begin{equation}
+		k_{rw}(S_w)
+		=
+		S_e^{1/2}
+		\left[
+		1-
+		\left(
+		1-S_e^{1/m}
+		\right)^m
+		\right]^2,
+		\label{eq:krw}
+	\end{equation}
+	
+	and
+	
+	\begin{equation}
+		k_{rn}(S_w)
+		=
+		(1-S_e)^{1/2}
+		\left(
+		1-S_e^{1/m}
+		\right)^{2m}.
+		\label{eq:krn}
+	\end{equation}
+	
+	Other constitutive relationships can be used without changing
+	the general structure of the proposed discretization.
+	
+	% ------------------------------------------------------------
+	% 2.3 Mechanics
+	% ------------------------------------------------------------
+	
+	\subsection{Mechanical equilibrium}
+	
+	The mechanical equilibrium equation is
+	
+	\begin{equation}
+		-\nabla\cdot\sig=\mathbf{f}
+		\qquad\text{in }\Omega,
+		\label{eq:mechanics}
+	\end{equation}
+	
+	where $\mathbf{f}$ is the body force per unit volume.
+	
+	Under the assumption of small deformations, the strain tensor
+	is defined as
+	
+	\begin{equation}
+		\eps(\uu)
+		=
+		\frac{1}{2}
+		\left(
+		\nabla\uu+(\nabla\uu)^T
+		\right).
+		\label{eq:strain}
+	\end{equation}
+	
+	The total stress is decomposed into effective stress and
+	pore-pressure contributions:
+	
+	\begin{equation}
+		\sig
+		=
+		\sig^{e}
+		-
+		\alpha_B p_B\II,
+		\label{eq:total_stress}
+	\end{equation}
+	
+	where $\alpha_B$ is the Biot coefficient and $p_B$ is the
+	effective pore pressure entering the constitutive law.
+	
+	For a linear elastic solid,
+	
+	\begin{equation}
+		\sig^{e}
+		=
+		\mathbb{C}:\eps(\uu),
+		\label{eq:hooke}
+	\end{equation}
+	
+	where $\mathbb{C}$ is the fourth-order elasticity tensor.
+	
+	A possible choice of the effective pore pressure is the
+	saturation-weighted phase pressure:
+	
+	\begin{equation}
+		p_B
+		=
+		S_w p_w+S_n p_n.
+		\label{eq:effective_pressure}
+	\end{equation}
+	
+	More generally, a Bishop-type weighting can be introduced:
+	
+	\begin{equation}
+		p_B
+		=
+		\chi_w(S_w)p_w+
+		\chi_n(S_w)p_n,
+		\qquad
+		\chi_w+\chi_n=1.
+		\label{eq:bishop_pressure}
+	\end{equation}
+	
+	The choice of the weighting functions depends on the physical
+	model and should be justified for the application considered.
+	In the numerical experiments, the saturation-weighted
+	formulation \eqref{eq:effective_pressure} is used unless
+	otherwise specified.
+	
+	% ------------------------------------------------------------
+	% 2.4 Porosity evolution
+	% ------------------------------------------------------------
+	
+	\subsection{Porosity evolution and hydromechanical coupling}
+	
+	The porosity evolution is described using a linearized
+	poroelastic relationship:
+	
+	\begin{equation}
+		\phi-\phi_0
+		=
+		\alpha_B
+		\left(
+		\nabla\cdot\uu-\nabla\cdot\uu_0
+		\right)
+		+
+		\frac{1}{M}
+		\left(
+		p_B-p_{B,0}
+		\right),
+		\label{eq:porosity}
+	\end{equation}
+	
+	where $\phi_0$ and $p_{B,0}$ denote the initial porosity
+	and effective pore pressure, respectively, and $M$ is the
+	Biot modulus.
+	
+	Equation~\eqref{eq:porosity} is understood as a linearized
+	constitutive approximation. In particular, the solid
+	compressibility and the fluid compressibilities are assumed
+	to be represented consistently with the selected Biot
+	parameters.
+	
+	The porosity is evaluated at the current time level and
+	enters both phase accumulation terms through
+	\eqref{eq:mass_conservation}.
+	
+	An important aspect of the formulation is that the phase
+	mass accumulation is treated as the time derivative of
+	the complete quantity
+	
+	\begin{equation}
+		m_\alpha
+		=
+		\phi S_\alpha\rho_\alpha,
+		\label{eq:phase_mass}
+	\end{equation}
+	
+	rather than being approximated by independently expanding
+	its individual contributions.
+	
+	This ensures that the effects of saturation changes,
+	fluid compressibility, and solid deformation are included
+	within a single conservative accumulation term.
+	
+	% ------------------------------------------------------------
+	% 2.5 Boundary and initial conditions
+	% ------------------------------------------------------------
+	
+	\subsection{Boundary and initial conditions}
+	
+	The boundary of the domain is partitioned into fluid
+	Dirichlet and Neumann portions:
+	
+	\begin{equation}
+		\partial\Omega
+		=
+		\Gamma_{D,f}\cup\Gamma_{N,f}.
+	\end{equation}
+	
+	For each phase, the following conditions may be imposed:
+	
+	\begin{align}
+		p_\alpha
+		&=
+		p_{\alpha,D}
+		&&\text{on }\Gamma_{D,f},
+		\\
+		\rho_\alpha\qq_\alpha\cdot\nn
+		&=
+		j_{\alpha,N}
+		&&\text{on }\Gamma_{N,f}.
+	\end{align}
+	
+	The mechanical boundary is partitioned into displacement
+	and traction portions:
+	
+	\begin{equation}
+		\partial\Omega
+		=
+		\Gamma_{D,m}\cup\Gamma_{N,m}.
+	\end{equation}
+	
+	The mechanical boundary conditions are
+	
+	\begin{align}
+		\uu&=\uu_D
+		&&\text{on }\Gamma_{D,m},
+		\\
+		\sig\nn&=\mathbf{t}_N
+		&&\text{on }\Gamma_{N,m}.
+	\end{align}
+	
+	The initial conditions are specified for pressure,
+	saturation, and displacement:
+	
+	\begin{align}
+		p_w(\mathbf{x},0)&=p_{w,0}(\mathbf{x}),
+		\\
+		S_w(\mathbf{x},0)&=S_{w,0}(\mathbf{x}),
+		\\
+		\uu(\mathbf{x},0)&=\uu_0(\mathbf{x}).
+	\end{align}
+	
+	The initial conditions must satisfy the saturation constraint
+	and the selected constitutive relationships.
+	
+	% ------------------------------------------------------------
+	% 2.6 Complete system
+	% ------------------------------------------------------------
+	
+	\subsection{Complete coupled problem}
+	
+	Combining the preceding equations, the fully coupled
+	two-phase poromechanics problem reads
+	
+	\begin{equation}
+		\boxed{
+			\begin{aligned}
+				&
+				\frac{\partial}{\partial t}
+				\left(
+				\phi S_w\rho_w
+				\right)
+				+
+				\nabla\cdot(\rho_w\qq_w)
+				=
+				\rho_w Q_w,
+				\\[1mm]
+				&
+				\frac{\partial}{\partial t}
+				\left(
+				\phi S_n\rho_n
+				\right)
+				+
+				\nabla\cdot(\rho_n\qq_n)
+				=
+				\rho_n Q_n,
+				\\[1mm]
+				&
+				-\nabla\cdot
+				\left(
+				\mathbb{C}:\eps(\uu)
+				-
+				\alpha_B p_B\II
+				\right)
+				=
+				\mathbf{f},
+				\\[1mm]
+				&
+				S_w+S_n=1,
+				\\[1mm]
+				&
+				p_n-p_w=p_c(S_w),
+				\\[1mm]
+				&
+				\qq_\alpha
+				=
+				-\lambda_\alpha(S_w)
+				\KK
+				\left(
+				\nabla p_\alpha-\rho_\alpha\mathbf{g}
+				\right),
+				\\[1mm]
+				&
+				\phi-\phi_0
+				=
+				\alpha_B
+				\left(
+				\nabla\cdot\uu-\nabla\cdot\uu_0
+				\right)
+				+
+				\frac{p_B-p_{B,0}}{M}.
+			\end{aligned}
+		}
+		\label{eq:complete_model}
+	\end{equation}
+	
+	The primary unknowns are $(p_w,S_w,\uu)$, while
+	$p_n$, $S_n$, $\phi$, and $p_B$ are determined from the
+	constitutive relationships.
+	
+	% ============================================================
+	% 3. Discretization
+	% ============================================================
+	
+	\section{Numerical discretization}
+	
+	Let $\mathcal{T}_h$ denote a conforming partition of
+	$\Omega$ into general polyhedral cells $K$.
+	
+	The fluid flow problem is discretized using a cell-centred
+	finite volume method, while the mechanical problem is
+	approximated using the virtual element method.
+	
+	The resulting system is fully coupled: the fluid mass
+	equations depend on the displacement field through porosity,
+	and the mechanical equilibrium equation depends on fluid
+	pressure through the effective stress.
+	
+	% ------------------------------------------------------------
+	% 3.1 Temporal discretization
+	% ------------------------------------------------------------
+	
+	\subsection{Temporal discretization}
+	
+	The backward Euler method is used for time integration.
+	Let $t^n$ and $t^{n+1}$ denote two consecutive time levels,
+	with $\Delta t=t^{n+1}-t^n$.
+	
+	For a cell $K$, the discrete phase accumulation term is
+	
+	\begin{equation}
+		\begin{aligned}
+			&
+			\int_K
+			\frac{\partial}{\partial t}
+			\left(
+			\phi S_\alpha\rho_\alpha
+			\right)
+			\dd\Omega
+			\\
+			&\qquad\approx
+			\frac{|K|}{\Delta t}
+			\left[
+			\phi_K^{n+1}
+			S_{\alpha,K}^{n+1}
+			\rho_{\alpha,K}^{n+1}
+			-
+			\phi_K^n
+			S_{\alpha,K}^n
+			\rho_{\alpha,K}^n
+			\right].
+		\end{aligned}
+		\label{eq:discrete_accumulation}
+	\end{equation}
+	
+	The current-time-level quantities are treated implicitly.
+	
+	The backward Euler approximation is chosen because it
+	provides a robust first-order temporal discretization for
+	the strongly coupled nonlinear problem.
+	
+	% ------------------------------------------------------------
+	% 3.2 Finite volume discretization
+	% ------------------------------------------------------------
+	
+	\subsection{Cell-centred finite volume discretization}
+	
+	The pressure and saturation unknowns are assigned to cell
+	centres. In particular,
+	
+	\begin{equation}
+		p_{w,h}|_K=p_{w,K},
+		\qquad
+		S_{w,h}|_K=S_{w,K}.
+	\end{equation}
+	
+	The non-wetting pressure is recovered from
+	
+	\begin{equation}
+		p_{n,K}=p_{w,K}+p_c(S_{w,K}).
+	\end{equation}
+	
+	Integrating the phase mass conservation equation
+	\eqref{eq:mass_conservation} over a cell $K$ and applying
+	the divergence theorem gives
+	
+	\begin{equation}
+		\begin{aligned}
+			&
+			\int_K
+			\frac{\partial}{\partial t}
+			\left(
+			\phi S_\alpha\rho_\alpha
+			\right)
+			\dd\Omega
+			\\
+			&\quad+
+			\sum_{f\in\partial K}
+			\int_f
+			\rho_\alpha\qq_\alpha\cdot\nn_{K,f}
+			\dd S
+			=
+			\int_K\rho_\alpha Q_\alpha\dd\Omega.
+		\end{aligned}
+		\label{eq:fv_integral}
+	\end{equation}
+	
+	Using the backward Euler approximation, the discrete
+	mass balance equation becomes
+	
+	\begin{equation}
+		\begin{aligned}
+			&
+			\frac{|K|}{\Delta t}
+			\left[
+			\phi_K S_{\alpha,K}\rho_{\alpha,K}
+			-
+			\phi_K^n S_{\alpha,K}^n\rho_{\alpha,K}^n
+			\right]
+			\\
+			&\quad+
+			\sum_{f\in\partial K}
+			F_{\alpha,K,f}
+			=
+			|K|\rho_{\alpha,K}Q_{\alpha,K},
+		\end{aligned}
+		\label{eq:fv_discrete}
+	\end{equation}
+	
+	where $F_{\alpha,K,f}$ denotes the numerical phase mass
+	flux through face $f$, oriented outward from cell $K$.
+	
+	For an internal face shared by cells $K$ and $L$, the
+	numerical fluxes satisfy
+	
+	\begin{equation}
+		F_{\alpha,K,f}
+		=
+		-F_{\alpha,L,f}.
+		\label{eq:flux_conservation}
+	\end{equation}
+	
+	Consequently, the finite volume discretization preserves
+	local phase mass conservation, provided that the numerical
+	face flux is used consistently in the residuals of the
+	two adjacent cells.
+	
+	% ------------------------------------------------------------
+	% 3.3 MPFA-O flux approximation
+	% ------------------------------------------------------------
+	
+	\subsection{MPFA-O approximation of phase fluxes}
+	
+	The normal Darcy flux is approximated using the MPFA-O
+	method \cite{Aavatsmark1998,AgelasMasson2008}.
+	
+	For a face $f$, the MPFA-O method constructs a local
+	interaction region containing the cells sharing the
+	vertices of that face. The resulting flux approximation
+	depends on the pressure values in the interaction region.
+	
+	For a given phase, the integrated normal flux is written
+	schematically as
+	
+	\begin{equation}
+		q_{\alpha,f}^{\mathrm{MPFA}}
+		=
+		\mathcal{F}_{\alpha,f}
+		\left(
+		\{p_{\alpha,K}\}_{K\in\mathcal{M}_f},
+		\{\rho_{\alpha,K}\}_{K\in\mathcal{M}_f},
+		\{\KK_K\}_{K\in\mathcal{M}_f}
+		\right),
+		\label{eq:mpfa_flux}
+	\end{equation}
+	
+	where $\mathcal{M}_f$ denotes the MPFA interaction region.
+	
+	The phase mass flux is then obtained by introducing the
+	phase density and mobility:
+	
+	\begin{equation}
+		F_{\alpha,f}
+		=
+		\rho_{\alpha,f}
+		\lambda_{\alpha,f}
+		q_{\alpha,f}^{\mathrm{MPFA}}.
+		\label{eq:phase_mass_flux}
+	\end{equation}
+	
+	The precise incorporation of the mobility into the MPFA
+	local problems is an important implementation choice.
+	
+	In particular, two alternatives are considered:
+	
+	\begin{enumerate}[label=(\alph*)]
+		
+		\item The intrinsic permeability tensor is used to
+		construct the MPFA operator, and the phase mobility
+		is introduced through a face approximation.
+		
+		\item The phase-dependent mobility is incorporated
+		directly into the local MPFA interaction-region
+		problems.
+		
+	\end{enumerate}
+	
+	For the face mobility, an upwind approximation can be
+	constructed according to the phase potential
+	
+	\begin{equation}
+		\Phi_\alpha
+		=
+		p_\alpha-\rho_\alpha\mathbf{g}\cdot\mathbf{x}.
+		\label{eq:phase_potential}
+	\end{equation}
+	
+	The upstream cell is selected according to the direction
+	of the computed phase flux.
+	
+	For example,
+	
+	\begin{equation}
+		\lambda_{\alpha,f}
+		=
+		\begin{cases}
+			\lambda_{\alpha,K},&
+			q_{\alpha,f}^{\mathrm{MPFA}}>0,
+			\\
+			\lambda_{\alpha,L},&
+			q_{\alpha,f}^{\mathrm{MPFA}}<0,
+		\end{cases}
+		\label{eq:upwind_mobility}
+	\end{equation}
+	
+	where the face normal is directed from $K$ to $L$.
+	
+	The influence of the selected mobility treatment on
+	stability and accuracy is investigated numerically.
+	
+	% ------------------------------------------------------------
+	% 3.4 Mechanical VEM
+	% ------------------------------------------------------------
+	
+	\subsection{Virtual element discretization of the mechanical problem}
+	
+	The weak form of the mechanical equilibrium equation
+	is obtained by multiplying \eqref{eq:mechanics} by a
+	test function $\mathbf{v}$ and integrating by parts:
+	
+	\begin{equation}
+		\begin{aligned}
+			&
+			\int_\Omega
+			\mathbb{C}:\eps(\uu):\eps(\mathbf{v})
+			\dd\Omega
+			-
+			\alpha_B
+			\int_\Omega
+			p_B\nabla\cdot\mathbf{v}
+			\dd\Omega
+			\\
+			&\qquad=
+			\int_\Omega\mathbf{f}\cdot\mathbf{v}\dd\Omega
+			+
+			\int_{\Gamma_{N,m}}
+			\mathbf{t}_N\cdot\mathbf{v}\dd S.
+		\end{aligned}
+		\label{eq:mechanical_weak}
+	\end{equation}
+	
+	The displacement field is approximated using conforming
+	virtual element spaces.
+	
+	Let $\mathcal{V}_h^k$ denote the vector-valued VEM space
+	of polynomial order $k$ on the polyhedral mesh.
+	
+	The discrete displacement belongs to
+	
+	\begin{equation}
+		\uu_h\in[\mathcal{V}_h^k]^3.
+	\end{equation}
+	
+	Two approximation orders are considered:
+	
+	\begin{itemize}
+		
+		\item First-order VEM, $k=1$, with displacement degrees
+		of freedom associated with the vertices of the mesh.
+		
+		\item Second-order VEM, $k=2$, with additional boundary
+		and internal degrees of freedom required to represent
+		quadratic polynomial components.
+		
+	\end{itemize}
+	
+	The discrete mechanical problem reads
+	
+	\begin{equation}
+		\begin{aligned}
+			&
+			a_h(\uu_h,\mathbf{v}_h)
+			-
+			\alpha_B
+			\sum_{K\in\mathcal{T}_h}
+			\int_K
+			p_{B,h}
+			\nabla\cdot\mathbf{v}_h
+			\dd\Omega
+			\\
+			&\qquad=
+			\ell_h(\mathbf{v}_h),
+		\end{aligned}
+		\label{eq:vem_mechanics}
+	\end{equation}
+	
+	where $a_h(\cdot,\cdot)$ denotes the VEM approximation
+	of the elastic bilinear form.
+	
+	The construction of $a_h$ follows the standard VEM
+	principle of combining polynomial consistency and
+	stabilization of the non-polynomial component
+	\cite{Brezzi2013VEM,Gain2014VEM}.
+	
+	The polynomial projection is denoted by
+	
+	\begin{equation}
+		\Pi_K^k:
+		\mathcal{V}_h^k(K)
+		\rightarrow
+		[\mathbb{P}_k(K)]^3.
+	\end{equation}
+	
+	The local stiffness form is constructed schematically as
+	
+	\begin{equation}
+		\begin{aligned}
+			a_h^K(\uu_h,\mathbf{v}_h)
+			={}&
+			\int_K
+			\mathbb{C}:
+			\eps(\Pi_K^k\uu_h):
+			\eps(\Pi_K^k\mathbf{v}_h)
+			\dd\Omega
+			\\
+			&+
+			s_K
+			\left(
+			(I-\Pi_K^k)\uu_h,
+			(I-\Pi_K^k)\mathbf{v}_h
+			\right),
+		\end{aligned}
+		\label{eq:vem_stiffness}
+	\end{equation}
+	
+	where $s_K$ is a suitable stabilization form.
+	
+	The precise definition of the polynomial projection,
+	degrees of freedom, and stabilization form depends on
+	the selected three-dimensional VEM construction.
+	
+	% ------------------------------------------------------------
+	% 3.5 Flow-mechanics coupling
+	% ------------------------------------------------------------
+	
+	\subsection{Discrete flow--mechanics coupling}
+	
+	The coupling between the fluid and mechanical subproblems
+	is introduced through the porosity and effective pore
+	pressure.
+	
+	The mechanical equation contains the integral
+	
+	\begin{equation}
+		\int_K
+		p_{B,h}\nabla\cdot\mathbf{v}_h
+		\dd\Omega.
+		\label{eq:mechanical_coupling}
+	\end{equation}
+	
+	Since the effective pore pressure is cellwise constant,
+	the integral can be evaluated using the discrete divergence
+	of the VEM test functions.
+	
+	In particular, for a basis function $\boldsymbol{\phi}_i$,
+	the coupling coefficients are
+	
+	\begin{equation}
+		B_{K i}
+		=
+		\int_K
+		\nabla\cdot\boldsymbol{\phi}_i
+		\dd\Omega.
+		\label{eq:coupling_matrix}
+	\end{equation}
+	
+	By the divergence theorem,
+	
+	\begin{equation}
+		B_{K i}
+		=
+		\int_{\partial K}
+		\boldsymbol{\phi}_i\cdot\nn_K
+		\dd S.
+		\label{eq:coupling_boundary}
+	\end{equation}
+	
+	The resulting discrete coupling matrix connects
+	cell-centred pore pressures with the mechanical
+	displacement degrees of freedom.
+	
+	For the first-order VEM, this construction reduces to
+	the coupling operator employed in the previous
+	FVM--VEM formulation.
+	
+	For the second-order VEM, the additional displacement
+	degrees of freedom contribute to the coupling operator
+	according to their associated boundary traces.
+	
+	The porosity is evaluated at the cell level using the
+	cell-averaged volumetric strain:
+	
+	\begin{equation}
+		\overline{\nabla\cdot\uu_h}_K
+		=
+		\frac{1}{|K|}
+		\int_K
+		\nabla\cdot\uu_h\dd\Omega.
+		\label{eq:cell_divergence}
+	\end{equation}
+	
+	Consequently,
+	
+	\begin{equation}
+		\phi_K
+		=
+		\phi_{0,K}
+		+
+		\alpha_B
+		\left(
+		\overline{\nabla\cdot\uu_h}_K
+		-
+		\overline{\nabla\cdot\uu_{0,h}}_K
+		\right)
+		+
+		\frac{p_{B,K}-p_{B,0,K}}{M_K}.
+		\label{eq:discrete_porosity}
+	\end{equation}
+	
+	This construction ensures that the same discrete
+	volumetric deformation is used in the fluid accumulation
+	and mechanical coupling terms.
+	
+	% ------------------------------------------------------------
+	% 3.6 Fully coupled nonlinear system
+	% ------------------------------------------------------------
+	
+	\subsection{Fully coupled nonlinear system}
+	
+	At each time step, the discretization results in a
+	nonlinear algebraic system for the unknown vector
+	
+	\begin{equation}
+		\mathbf{x}
+		=
+		\begin{bmatrix}
+			\mathbf{p}_w\\
+			\mathbf{S}_w\\
+			\mathbf{u}
+		\end{bmatrix}.
+	\end{equation}
+	
+	The system is written as
+	
+	\begin{equation}
+		\mathbf{R}(\mathbf{x})=\mathbf{0},
+		\label{eq:nonlinear_system}
+	\end{equation}
+	
+	where the residual consists of two phase mass balance
+	equations and the mechanical equilibrium equations:
+	
+	\begin{equation}
+		\mathbf{R}
+		=
+		\begin{bmatrix}
+			\mathbf{R}_w\\
+			\mathbf{R}_n\\
+			\mathbf{R}_m
+		\end{bmatrix}.
+	\end{equation}
+	
+	The nonlinear system is solved using Newton's method:
+	
+	\begin{equation}
+		\mathbf{J}(\mathbf{x}^{(j)})
+		\Delta\mathbf{x}^{(j)}
+		=
+		-\mathbf{R}(\mathbf{x}^{(j)}),
+		\label{eq:newton}
+	\end{equation}
+	
+	followed by
+	
+	\begin{equation}
+		\mathbf{x}^{(j+1)}
+		=
+		\mathbf{x}^{(j)}
+		+
+		\Delta\mathbf{x}^{(j)}.
+	\end{equation}
+	
+	The Jacobian is assembled using automatic differentiation.
+	
+	The nonlinear iterations are terminated when the residual
+	and the relative update satisfy prescribed convergence
+	criteria.
+	
+	To ensure physically admissible solutions, the treatment
+	of saturation bounds is considered explicitly. In
+	particular, the nonlinear update must not produce
+	unphysical values outside the admissible saturation
+	interval.
+	
+	% ============================================================
+	% 4. Stability and stabilization
+	% ============================================================
+	
+	\section{Stability of the coupled discretization}
+	
+	The stability of the coupled flow--mechanics discretization
+	is particularly important in nearly undrained conditions.
+	In this regime, the fluid pressure becomes strongly coupled
+	to volumetric deformation, and incompatible discrete
+	approximation spaces may lead to spurious pressure modes.
+	
+	Such behaviour has been reported for several mixed
+	finite element--finite volume formulations
+	\cite{Camargo2021,Borio2021,Nordbotten2016}.
+	
+	The previous FVM--VEM formulation using first-order VEM
+	also exhibited pressure oscillations in certain nearly
+	undrained configurations \cite{Anuprienko2026}.
+	
+	The present section investigates whether increasing
+	the polynomial order of the displacement approximation
+	can improve the stability of the coupled scheme and
+	compares this approach with macroelement stabilization.
+	
+	% ------------------------------------------------------------
+	% 4.1 Discrete coupling operator
+	% ------------------------------------------------------------
+	
+	\subsection{Discrete coupling operator and pressure modes}
+	
+	Consider first the linearized mechanical problem.
+	Let $\mathbf{A}_m$ denote the mechanical stiffness matrix
+	and $\mathbf{B}$ the discrete pressure--displacement
+	coupling matrix.
+	
+	The mechanical equations can be written schematically as
+	
+	\begin{equation}
+		\mathbf{A}_m\mathbf{u}
+		-
+		\alpha_B\mathbf{B}^T\mathbf{p}_B
+		=
+		\mathbf{f}_m.
+		\label{eq:mechanical_matrix}
+	\end{equation}
+	
+	Eliminating the displacement unknowns gives a contribution
+	to the pressure system of the form
+	
+	\begin{equation}
+		\mathbf{S}_p
+		=
+		\alpha_B^2
+		\mathbf{B}
+		\mathbf{A}_m^{-1}
+		\mathbf{B}^T.
+		\label{eq:pressure_schur}
+	\end{equation}
+	
+	This matrix describes the mechanical contribution to
+	the pressure response.
+	
+	Small eigenvalues of the corresponding generalized
+	eigenvalue problem may indicate pressure modes that
+	are weakly controlled by the discrete mechanical coupling.
+	
+	The following generalized eigenvalue problem is
+	considered:
+	
+	\begin{equation}
+		\mathbf{B}
+		\mathbf{A}_m^{-1}
+		\mathbf{B}^T\mathbf{q}
+		=
+		\lambda
+		\mathbf{M}_p\mathbf{q},
+		\label{eq:generalized_eigen}
+	\end{equation}
+	
+	where $\mathbf{M}_p$ is an appropriate pressure mass
+	matrix.
+	
+	The analysis is performed after accounting for mechanical
+	boundary conditions and excluding any irrelevant
+	pressure nullspaces.
+	
+	The smallest nonzero eigenvalues are compared for
+	different mechanical approximation orders and mesh
+	topologies.
+	
+	The purpose of this analysis is to identify the discrete
+	pressure modes responsible for the observed instability
+	and to determine whether higher-order VEM provides
+	sufficient control of these modes.
+	
+	% ------------------------------------------------------------
+	% 4.2 Higher-order VEM
+	% ------------------------------------------------------------
+	
+	\subsection{Higher-order VEM approximation}
+	
+	One possible way to improve the compatibility of the
+	flow and mechanical approximation spaces is to enrich
+	the displacement space.
+	
+	The first-order approximation uses
+	
+	\begin{equation}
+		\uu_h\in[\mathcal{V}_h^1]^3,
+	\end{equation}
+	
+	whereas the second-order approximation uses
+	
+	\begin{equation}
+		\uu_h\in[\mathcal{V}_h^2]^3.
+	\end{equation}
+	
+	The higher-order approximation provides additional
+	degrees of freedom and improves the polynomial
+	approximation properties of the mechanical solution.
+	
+	However, polynomial consistency alone does not guarantee
+	the stability of the coupled pressure--displacement
+	discretization.
+	
+	The effect of the additional degrees of freedom on the
+	rank and spectrum of the coupling operator
+	\eqref{eq:coupling_matrix} must therefore be investigated.
+	
+	In particular, the following questions are considered:
+	
+	\begin{enumerate}
+		
+		\item Does the second-order displacement approximation
+		remove or significantly weaken the pressure modes
+		responsible for checkerboard oscillations?
+		
+		\item Does the smallest nonzero eigenvalue of the
+		generalized eigenvalue problem \eqref{eq:generalized_eigen}
+		remain bounded under mesh refinement?
+		
+		\item Does the result depend on the mesh topology
+		and cell distortion?
+		
+		\item What is the computational cost associated with
+		the additional VEM degrees of freedom?
+		
+	\end{enumerate}
+	
+	The second-order VEM formulation is therefore treated
+	as a candidate stabilization strategy whose effectiveness
+	is established through numerical and spectral analysis.
+	
+	% ------------------------------------------------------------
+	% 4.3 Macroelement stabilization
+	% ------------------------------------------------------------
+	
+	\subsection{Macroelement stabilization}
+	
+	An alternative approach to suppressing spurious pressure
+	oscillations is to introduce additional stabilization
+	terms in the fluid mass balance equations.
+	
+	Following the general approach of Camargo et al.~
+	\cite{Camargo2021}, the computational mesh is partitioned
+	into non-overlapping macroelements.
+	
+	Let $\mathcal{T}_H$ denote the macroelement partition.
+	Each macroelement $M\in\mathcal{T}_H$ consists of a
+	collection of fine-grid cells.
+	
+	The stabilization is constructed by introducing artificial
+	intercell fluxes within each macroelement.
+	
+	For two cells $K,L$ belonging to the same macroelement,
+	a generic stabilization flux can be written as
+	
+	\begin{equation}
+		F_{\alpha,KL}^{\mathrm{stab}}
+		=
+		\tau_{\alpha,KL}
+		\left(
+		\Pi_{\alpha,K}-\Pi_{\alpha,L}
+		\right),
+		\label{eq:stabilization_flux}
+	\end{equation}
+	
+	where $\Pi_{\alpha,K}$ denotes the pressure-like
+	quantity used by the stabilization and
+	$\tau_{\alpha,KL}$ is a stabilization coefficient.
+	
+	The stabilization flux is antisymmetric:
+	
+	\begin{equation}
+		F_{\alpha,KL}^{\mathrm{stab}}
+		=
+		-F_{\alpha,LK}^{\mathrm{stab}}.
+	\end{equation}
+	
+	The stabilized mass balance residual becomes
+	
+	\begin{equation}
+		R_{\alpha,K}^{\mathrm{stab}}
+		=
+		R_{\alpha,K}
+		+
+		\sum_{\substack{L\in M\\L\neq K}}
+		F_{\alpha,KL}^{\mathrm{stab}}.
+		\label{eq:stabilized_residual}
+	\end{equation}
+	
+	The stabilization terms are constructed so that their
+	contributions cancel when the residuals of all cells
+	belonging to a macroelement are summed:
+	
+	\begin{equation}
+		\sum_{K\in M}
+		\sum_{\substack{L\in M\\L\neq K}}
+		F_{\alpha,KL}^{\mathrm{stab}}
+		=
+		0.
+		\label{eq:macro_conservation}
+	\end{equation}
+	
+	Thus, the stabilization preserves phase mass at the
+	macroelement level.
+	
+	It should be emphasized that the artificial stabilization
+	fluxes modify the individual cell equations. Therefore,
+	the physical Darcy flux balance and the stabilized
+	numerical balance are not identical at the cell level.
+	
+	The choice of stabilization parameter is essential.
+	Following \cite{Camargo2021}, it can be investigated
+	using the spectrum of the macroelement Schur complement
+	matrix.
+	
+	The stabilization parameter should be sufficiently large
+	to suppress spurious modes, but not so large that the
+	stabilization introduces excessive artificial diffusion
+	or deteriorates the accuracy of the pressure and
+	saturation fields.
+	
+	The adaptation of this technique to the present MPFA--VEM
+	formulation requires particular attention to the
+	definition of the pressure-like stabilization variables
+	for the two-phase problem.
+	
+	In particular, the effect of capillary pressure and
+	phase-dependent mobility on the stabilization operator
+	must be taken into account.
+	
+	% ------------------------------------------------------------
+	% 4.4 Comparison
+	% ------------------------------------------------------------
+	
+	\subsection{Comparison of the stabilization approaches}
+	
+	The following three discretizations are considered:
+	
+	\begin{enumerate}
+		
+		\item First-order VEM without additional stabilization.
+		
+		\item First-order VEM with macroelement stabilization.
+		
+		\item Second-order VEM without macroelement stabilization.
+		
+	\end{enumerate}
+	
+	The comparison focuses on the following properties:
+	
+	\begin{itemize}
+		
+		\item Suppression of spurious pressure oscillations.
+		
+		\item Behaviour of the discrete coupling spectrum.
+		
+		\item Accuracy of pressure, saturation, and displacement.
+		
+		\item Conservation of phase mass at the cell and macroelement
+		levels.
+		
+		\item Computational cost and memory consumption.
+		
+		\item Robustness with respect to mesh geometry.
+		
+	\end{itemize}
+	
+	An additional comparison between second-order VEM and
+	second-order VEM with macroelement stabilization may
+	be performed if the numerical results indicate that
+	higher-order VEM alone is insufficient in some regimes.
+	
+	% ============================================================
+	% 5. Numerical experiments
+	% ============================================================
+	
+	\section{Numerical experiments}
+	
+	The numerical experiments are designed to investigate
+	the stability, accuracy, and computational efficiency
+	of the proposed discretization.
+	
+	The first experiments focus on the mechanical coupling
+	and pressure stability. Subsequent experiments consider
+	genuine two-phase flow and representative coupled
+	poromechanics applications.
+	
+	Unless otherwise specified, all simulations employ
+	the fully implicit backward Euler method and a monolithic
+	Newton solver.
+	
+	The following discretizations are compared:
+	
+	\begin{itemize}
+		
+		\item P1: first-order VEM without stabilization;
+		
+		\item P1-M: first-order VEM with macroelement stabilization;
+		
+		\item P2: second-order VEM without macroelement stabilization.
+		
+	\end{itemize}
+	
+	% ------------------------------------------------------------
+	% 5.1 Verification
+	% ------------------------------------------------------------
+	
+	\subsection{Verification of the flow and mechanical subproblems}
+	
+	Before investigating the fully coupled problem, the
+	individual discretization components are verified.
+	
+	The MPFA-O discretization is tested on diffusion problems
+	with analytical solutions, including anisotropic
+	permeability tensors and non-orthogonal meshes.
+	
+	The mechanical VEM formulations are tested using
+	manufactured solutions for linear elasticity.
+	
+	The convergence of the displacement and stress fields
+	is investigated for both first- and second-order VEM.
+	
+	The numerical errors are evaluated using
+	
+	\begin{equation}
+		E_u
+		=
+		\frac{
+			\|\uu-\uu_h\|_{L^2(\Omega)}
+		}{
+			\|\uu\|_{L^2(\Omega)}
+		},
+	\end{equation}
+	
+	and
+	
+	\begin{equation}
+		E_\sigma
+		=
+		\frac{
+			\|\sig-\sig_h\|_{L^2(\Omega)}
+		}{
+			\|\sig\|_{L^2(\Omega)}
+		}.
+	\end{equation}
+	
+	The observed convergence rates are compared with the
+	expected approximation properties of the corresponding
+	VEM spaces.
+	
+	% ------------------------------------------------------------
+	% 5.2 Nearly undrained stability
+	% ------------------------------------------------------------
+	
+	\subsection{Stability in nearly undrained conditions}
+	
+	The first coupled experiment investigates the pressure
+	stability of the proposed discretization.
+	
+	The test is based on the poromechanical configuration
+	considered in \cite{Anuprienko2026}, which exhibited
+	pressure oscillations for certain combinations of mesh
+	geometry and material parameters.
+	
+	The permeability is reduced progressively, approaching
+	the undrained regime.
+	
+	The following cases are considered:
+	
+	\begin{itemize}
+		
+		\item Cartesian meshes;
+		
+		\item triangular-prismatic meshes;
+		
+		\item distorted polyhedral meshes.
+		
+	\end{itemize}
+	
+	The pressure and displacement fields are computed using
+	P1, P1-M, and P2 formulations.
+	
+	The following quantities are monitored:
+	
+	\begin{enumerate}
+		
+		\item Spatial distribution of the pressure field.
+		
+		\item Magnitude and localization of pressure oscillations.
+		
+		\item Smallest nonzero eigenvalues of the discrete
+		pressure coupling operator.
+		
+		\item Condition number estimates of the linearized
+		systems.
+		
+		\item Number of nonlinear and linear solver iterations.
+		
+	\end{enumerate}
+	
+	The objective is to determine whether second-order VEM
+	provides a stable approximation without additional
+	stabilization and to compare its performance with
+	the macroelement approach.
+	
+	% ------------------------------------------------------------
+	% 5.3 Mesh refinement and topology
+	% ------------------------------------------------------------
+	
+	\subsection{Influence of mesh topology and refinement}
+	
+	The stability analysis is repeated on a sequence of
+	refined meshes.
+	
+	The following mesh types are considered:
+	
+	\begin{itemize}
+		
+		\item Structured hexahedral meshes.
+		
+		\item Tetrahedral meshes.
+		
+		\item Prismatic meshes.
+		
+		\item General polyhedral meshes.
+		
+		\item Strongly distorted meshes.
+		
+	\end{itemize}
+	
+	For each mesh family, the dependence of the smallest
+	nonzero coupling eigenvalue on the mesh size is
+	investigated.
+	
+	The purpose is to distinguish between instabilities
+	caused by a particular mesh configuration and those
+	inherent to the approximation spaces.
+	
+	The influence of macroelement construction is also
+	investigated by considering different partitions of
+	the same computational mesh.
+	
+	% ------------------------------------------------------------
+	% 5.4 Local conservation
+	% ------------------------------------------------------------
+	
+	\subsection{Local conservation and accuracy of macroelement stabilization}
+	
+	An important objective of the numerical comparison is
+	to investigate the influence of macroelement
+	stabilization on the local distribution of pressure
+	and saturation.
+	
+	A heterogeneous two-phase displacement problem is
+	considered.
+	
+	The permeability field contains regions with
+	significantly different values, and the resulting
+	saturation distribution develops relatively sharp
+	spatial gradients.
+	
+	The P1-M and P2 formulations are compared.
+	
+	The phase mass balance error in a cell is defined as
+	
+	\begin{equation}
+		\begin{aligned}
+			E_{\alpha,K}
+			={}&
+			\frac{|K|}{\Delta t}
+			\left[
+			(\phi S_\alpha\rho_\alpha)_K^{n+1}
+			-
+			(\phi S_\alpha\rho_\alpha)_K^n
+			\right]
+			\\
+			&+
+			\sum_{f\in\partial K}F_{\alpha,K,f}
+			-
+			|K|\rho_{\alpha,K}Q_{\alpha,K}.
+		\end{aligned}
+		\label{eq:cell_mass_error}
+	\end{equation}
+	
+	For the stabilized formulation, the artificial
+	stabilization contribution is additionally monitored.
+	
+	The corresponding macroelement balance error is
+	
+	\begin{equation}
+		E_{\alpha,M}
+		=
+		\sum_{K\in M}E_{\alpha,K}.
+		\label{eq:macro_mass_error}
+	\end{equation}
+	
+	The comparison distinguishes between:
+	
+	\begin{itemize}
+		
+		\item Conservation with respect to the physical
+		MPFA phase fluxes.
+		
+		\item Conservation of the complete stabilized
+		discrete residual.
+		
+		\item Conservation after summation over a macroelement.
+		
+	\end{itemize}
+	
+	The accuracy of the pressure and saturation fields
+	is evaluated against a sufficiently resolved reference
+	solution or an appropriate manufactured solution.
+	
+	The objective is to determine whether the artificial
+	macroelement fluxes introduce noticeable errors in
+	the local solution, particularly near strong
+	heterogeneities and saturation fronts.
+	
+	The second-order VEM formulation is expected to provide
+	an alternative in which the mechanical pressure modes
+	can be controlled without modifying the physical
+	phase fluxes through artificial stabilization terms.
+	
+	This expectation is investigated numerically rather
+	than assumed.
+	
+	% ------------------------------------------------------------
+	% 5.5 Computational efficiency
+	% ------------------------------------------------------------
+	
+	\subsection{Computational efficiency}
+	
+	The computational cost of the three discretizations
+	is compared on meshes of increasing size.
+	
+	The following quantities are recorded:
+	
+	\begin{itemize}
+		
+		\item Number of displacement degrees of freedom.
+		
+		\item Number of pressure and saturation unknowns.
+		
+		\item Number of nonzero entries in the Jacobian.
+		
+		\item Time required for residual and Jacobian assembly.
+		
+		\item Time required for the linear solver.
+		
+		\item Number of Newton iterations.
+		
+		\item Number of linear solver iterations.
+		
+		\item Total simulation time.
+		
+		\item Peak memory consumption.
+		
+	\end{itemize}
+	
+	The results are used to quantify the additional
+	computational cost associated with second-order VEM
+	and compare it with the cost of macroelement
+	stabilization.
+	
+	Particular attention is paid to three-dimensional
+	simulations, where the additional degrees of freedom
+	of higher-order VEM may have a significant impact
+	on memory consumption and linear solver performance.
+	
+	% ------------------------------------------------------------
+	% 5.6 Two-phase poromechanics application
+	% ------------------------------------------------------------
+	
+	\subsection{Two-phase injection into a deformable porous medium}
+	
+	The final experiment demonstrates the applicability
+	of the proposed discretization to a representative
+	two-phase poromechanics problem.
+	
+	Fluid is injected into a deformable porous medium
+	through a prescribed injection boundary or well.
+	The resulting displacement of the resident phase
+	produces a moving saturation front.
+	
+	The coupled response includes:
+	
+	\begin{itemize}
+		
+		\item Evolution of the wetting and non-wetting
+		phase pressures.
+		
+		\item Propagation of the saturation front.
+		
+		\item Changes in porosity due to mechanical deformation.
+		
+		\item Redistribution of effective stress.
+		
+		\item Interaction between pressure diffusion
+		and mechanical deformation.
+		
+	\end{itemize}
+	
+	The simulation is performed on a general polyhedral
+	mesh to demonstrate the applicability of the method
+	to geometries that are not restricted to structured
+	Cartesian grids.
+	
+	The results obtained using P1-M and P2 are compared
+	in terms of pressure, saturation, displacement,
+	and computational efficiency.
+	
+	% ============================================================
+	% 6. Conclusions
+	% ============================================================
+	
+	\section{Conclusions}
+	
+	A fully coupled numerical scheme for two-phase
+	immiscible flow in deformable porous media has been
+	developed by combining a cell-centred finite volume
+	method with the virtual element method.
+	
+	The MPFA-O method is employed for the approximation
+	of phase fluxes, while the mechanical equilibrium
+	equation is discretized using conforming virtual
+	elements on general polyhedral meshes.
+	
+	The formulation is fully implicit and results in
+	a nonlinear algebraic system solved using a
+	monolithic Newton method.
+	
+	Particular attention is paid to the stability of
+	the coupled discretization in nearly undrained
+	conditions.
+	
+	Two approaches to suppressing spurious pressure
+	oscillations are investigated: increasing the
+	polynomial order of the mechanical VEM approximation
+	and introducing macroelement stabilization in the
+	fluid mass balance equations.
+	
+	The numerical experiments compare these approaches
+	in terms of pressure stability, phase mass
+	conservation, accuracy, and computational cost.
+	
+	[Complete this paragraph after obtaining results:
+	Summarize whether P2 VEM provides stable solutions,
+	the effectiveness and limitations of macroelement
+	stabilization, and the observed computational
+	trade-offs.]
+	
+	The results provide insight into the suitability
+	of higher-order virtual elements and macroelement
+	stabilization for fully coupled two-phase
+	poromechanics on general polyhedral meshes.
+	
+	% ============================================================
+	% References
+	% ============================================================
+	
+	\bibliographystyle{plain}
+	\bibliography{bibl}
+	
+\end{document}
